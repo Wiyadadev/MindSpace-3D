@@ -1,0 +1,1422 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MINDSPACE 3D — VYADA SYSTEMS</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          },
+          colors: {
+            abyss: '#050811',
+            cyanGlow: '#00f0ff',
+            iceBlue: '#7dd3fc',
+            amberGlow: '#fbbf24'
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Import Map for Three.js ES Modules -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    /* Base spatial viewport lock */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #050811;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Subtle holographic scanline & vignette overlay */
+    .hud-vignette {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      background:
+        radial-gradient(circle at 50% 50%, transparent 55%, rgba(5, 8, 17, 0.78) 100%),
+        repeating-linear-gradient(
+          to bottom,
+          rgba(0, 240, 255, 0.015) 0px,
+          rgba(0, 240, 255, 0.015) 1px,
+          transparent 1px,
+          transparent 4px
+        );
+    }
+
+    /* Glassmorphic Sci-Fi HUD Panels */
+    .holo-panel {
+      background: rgba(8, 14, 28, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(125, 211, 252, 0.18);
+      box-shadow:
+        0 0 25px rgba(0, 240, 255, 0.06),
+        inset 0 0 20px rgba(0, 240, 255, 0.03);
+    }
+
+    .holo-panel-active {
+      border-color: rgba(0, 240, 255, 0.65);
+      box-shadow:
+        0 0 30px rgba(0, 240, 255, 0.18),
+        inset 0 0 24px rgba(0, 240, 255, 0.08);
+    }
+
+    /* Splash Screen Dissolve Animation */
+    @keyframes pulseLine {
+      0%, 100% { transform: scaleX(0.35); opacity: 0.45; }
+      50% { transform: scaleX(1); opacity: 1; }
+    }
+
+    .animate-scan-line {
+      animation: pulseLine 2.4s ease-in-out infinite;
+    }
+
+    .splash-exit {
+      opacity: 0;
+      transform: scale(1.04);
+      filter: blur(10px);
+      pointer-events: none;
+      transition: opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1),
+                  transform 0.85s cubic-bezier(0.16, 1, 0.3, 1),
+                  filter 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Custom subtle scrollbars inside inspector or guide */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(0, 240, 255, 0.3);
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(0, 240, 255, 0.55);
+    }
+  </style>
+</head>
+<body class="bg-[#050811] text-slate-100 antialiased">
+
+  <!-- ===================================================================== -->
+  <!-- 1. CINEMATIC STARTUP SPLASH SCREEN                                    -->
+  <!-- ===================================================================== -->
+  <div id="splash-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#050811] px-6 text-center transition-opacity duration-700">
+    <!-- Decorative background radial glow -->
+    <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(0,240,255,0.12)_0%,rgba(5,8,17,0.96)_68%)]"></div>
+
+    <!-- Corner brackets -->
+    <div class="pointer-events-none absolute top-6 left-6 h-8 w-8 border-t-2 border-l-2 border-[#00f0ff]/50 rounded-tl-lg"></div>
+    <div class="pointer-events-none absolute top-6 right-6 h-8 w-8 border-t-2 border-r-2 border-[#00f0ff]/50 rounded-tr-lg"></div>
+    <div class="pointer-events-none absolute bottom-6 left-6 h-8 w-8 border-b-2 border-l-2 border-[#00f0ff]/50 rounded-bl-lg"></div>
+    <div class="pointer-events-none absolute bottom-6 right-6 h-8 w-8 border-b-2 border-r-2 border-[#00f0ff]/50 rounded-br-lg"></div>
+
+    <div class="relative z-10 max-w-2xl flex flex-col items-center">
+      <div class="mb-3 inline-flex items-center gap-2 rounded-full border border-[#00f0ff]/30 bg-[#00f0ff]/10 px-4 py-1 font-mono text-xs tracking-[0.25em] text-[#00f0ff] uppercase">
+        <span class="h-2 w-2 rounded-full bg-[#00f0ff] animate-ping"></span>
+        Spatial Cognitive Engine v2.4
+      </div>
+
+      <h1 class="text-3xl sm:text-5xl md:text-6xl font-bold tracking-[0.14em] text-white drop-shadow-[0_0_25px_rgba(0,240,255,0.35)]">
+        MINDSPACE <span class="text-[#00f0ff]">3D</span>
+      </h1>
+
+      <p class="mt-2 font-mono text-sm sm:text-base tracking-[0.35em] text-[#7dd3fc] uppercase">
+        — VYADA SYSTEMS —
+      </p>
+
+      <!-- Animated holographic divider -->
+      <div class="my-7 h-[2px] w-64 sm:w-80 bg-gradient-to-r from-transparent via-[#00f0ff] to-transparent animate-scan-line"></div>
+
+      <p id="splash-status" class="font-mono text-xs text-slate-400 tracking-wider">
+        INITIALIZING HOLOGRAPHIC NODES &amp; PARTICLE MATRIX...
+      </p>
+
+      <div class="mt-8 flex flex-wrap items-center justify-center gap-4">
+        <button
+          id="btn-enter-workspace"
+          type="button"
+          class="group relative inline-flex items-center gap-2.5 rounded-xl border border-[#00f0ff]/70 bg-[#00f0ff]/15 px-6 py-3 font-mono text-xs sm:text-sm font-semibold tracking-widest text-[#00f0ff] uppercase shadow-[0_0_25px_rgba(0,240,255,0.22)] transition-all duration-200 hover:bg-[#00f0ff]/25 hover:shadow-[0_0_35px_rgba(0,240,255,0.4)] active:scale-95 cursor-pointer"
+        >
+          <span>Skip / Enter Workspace</span>
+          <svg class="w-4 h-4 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 2. 3D WEBGL CANVAS & VIGNETTE                                         -->
+  <!-- ===================================================================== -->
+  <div id="canvas-container"></div>
+  <div class="hud-vignette"></div>
+
+  <!-- Simulated / Live Hand Tracking Cursor Overlay -->
+  <div id="hand-cursor" class="pointer-events-none fixed z-30 hidden -translate-x-1/2 -translate-y-1/2 transition-transform duration-75">
+    <div id="hand-ring" class="flex h-12 w-12 items-center justify-center rounded-full border-2 border-[#00f0ff] bg-[#00f0ff]/10 shadow-[0_0_20px_rgba(0,240,255,0.5)]">
+      <div id="hand-core" class="h-2.5 w-2.5 rounded-full bg-[#00f0ff]"></div>
+    </div>
+    <div id="hand-label" class="mt-1.5 rounded-md bg-[#050811]/90 border border-[#00f0ff]/40 px-2 py-0.5 text-center font-mono text-[10px] tracking-wider text-[#00f0ff] whitespace-nowrap">
+      OPEN HAND
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 3. MINIMAL SCI-FI HUD OVERLAY                                        -->
+  <!-- ===================================================================== -->
+  <header class="pointer-events-none fixed top-0 left-0 right-0 z-20 flex flex-wrap items-center justify-between gap-3 p-3 sm:p-5">
+    <!-- Brand & Telemetry -->
+    <div class="pointer-events-auto holo-panel flex items-center gap-3 rounded-2xl px-4 py-2.5">
+      <div class="flex h-9 w-9 items-center justify-center rounded-xl border border-[#00f0ff]/40 bg-[#00f0ff]/10 text-[#00f0ff]">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="font-mono text-xs sm:text-sm font-bold tracking-[0.16em] text-white">MINDSPACE 3D</span>
+          <span class="hidden sm:inline-block rounded bg-[#fbbf24]/15 border border-[#fbbf24]/40 px-1.5 py-0.5 font-mono text-[10px] text-[#fbbf24]">VYADA SYSTEMS</span>
+        </div>
+        <div id="telemetry-bar" class="flex items-center gap-3 font-mono text-[11px] text-[#7dd3fc]/80">
+          <span id="fps-counter">60 FPS</span>
+          <span>•</span>
+          <span id="active-node-readout">NODE: NONE</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top-Right Utility Controls -->
+    <div class="pointer-events-auto flex flex-wrap items-center gap-2">
+      <button
+        id="btn-guide"
+        type="button"
+        class="holo-panel inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-mono text-xs font-medium text-[#7dd3fc] transition hover:border-[#00f0ff]/60 hover:text-white active:scale-95 cursor-pointer"
+        title="Interaction Guide (?)"
+      >
+        <svg class="w-4 h-4 text-[#00f0ff]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9 5.25h.008v.008H12v-.008z" />
+        </svg>
+        <span>Guide</span>
+      </button>
+
+      <button
+        id="btn-reset-view"
+        type="button"
+        class="holo-panel inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-mono text-xs font-medium text-slate-200 transition hover:border-[#00f0ff]/60 hover:text-[#00f0ff] active:scale-95 cursor-pointer"
+        title="Reset Camera View (R)"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        <span class="hidden sm:inline">Reset</span>
+      </button>
+
+      <button
+        id="btn-fullscreen"
+        type="button"
+        class="holo-panel inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 font-mono text-xs font-medium text-slate-200 transition hover:border-[#00f0ff]/60 hover:text-[#00f0ff] active:scale-95 cursor-pointer"
+        title="Toggle Fullscreen (F)"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
+        </svg>
+        <span class="hidden sm:inline">Fullscreen</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Bottom Control Dock: Auto Demo, Live Gesture Mode, Hand Pinch Simulator, Expand -->
+  <footer class="pointer-events-none fixed bottom-0 left-0 right-0 z-20 flex flex-col items-center gap-2.5 p-3 sm:p-5">
+    <!-- Status Toast / Notification Banner -->
+    <div id="status-banner" class="pointer-events-auto holo-panel rounded-full px-4 py-1.5 font-mono text-[11px] sm:text-xs text-[#7dd3fc] flex items-center gap-2 transition-all">
+      <span id="status-dot" class="h-2 w-2 rounded-full bg-[#fbbf24]"></span>
+      <span id="status-text">AUTO DEMO ACTIVE — Orbiting, selecting, moving &amp; inspecting nodes</span>
+    </div>
+
+    <!-- Main Control Bar -->
+    <div class="pointer-events-auto holo-panel flex flex-wrap items-center justify-center gap-2 rounded-2xl p-2">
+      <!-- Auto Demo Mode Toggle -->
+      <button
+        id="btn-auto-demo"
+        type="button"
+        class="inline-flex items-center gap-2 rounded-xl border border-[#fbbf24]/70 bg-[#fbbf24]/20 px-3.5 py-2 font-mono text-xs font-semibold text-[#fbbf24] transition hover:bg-[#fbbf24]/30 active:scale-95 cursor-pointer"
+      >
+        <span class="h-2 w-2 rounded-full bg-[#fbbf24]"></span>
+        <span>Auto Demo: ON</span>
+      </button>
+
+      <!-- Live Gesture Mode Toggle -->
+      <button
+        id="btn-gesture-mode"
+        type="button"
+        class="inline-flex items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-900/60 px-3.5 py-2 font-mono text-xs font-medium text-slate-300 transition hover:border-[#00f0ff]/50 hover:text-[#00f0ff] active:scale-95 cursor-pointer"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 11.5V14m0-2.5v-6a1.5 1.5 0 113 0m-3 6a1.5 1.5 0 00-3 0v2a7.5 7.5 0 0015 0v-5a1.5 1.5 0 013 0m-6-3V11m0-5.5v-1a1.5 1.5 0 013 0v1m0 0V11m0-5.5a1.5 1.5 0 013 0v3m0 0V11" />
+        </svg>
+        <span id="gesture-btn-label">Live Gesture: OFF</span>
+      </button>
+
+      <!-- Pinch Gesture Simulator Toggle (works without webcam) -->
+      <button
+        id="btn-pinch-sim"
+        type="button"
+        class="hidden inline-flex items-center gap-2 rounded-xl border border-[#00f0ff]/40 bg-[#00f0ff]/10 px-3.5 py-2 font-mono text-xs font-medium text-[#00f0ff] transition hover:bg-[#00f0ff]/20 active:scale-95 cursor-pointer"
+        title="Simulate hand pinch gesture on pointer/move"
+      >
+        <span id="pinch-sim-indicator" class="h-2 w-2 rounded-full bg-slate-400"></span>
+        <span id="pinch-sim-label">Pinch Gesture: RELEASED</span>
+      </button>
+
+      <!-- Expand Selected Panel -->
+      <button
+        id="btn-expand-panel"
+        type="button"
+        class="inline-flex items-center gap-2 rounded-xl border border-[#00f0ff]/60 bg-[#00f0ff]/15 px-3.5 py-2 font-mono text-xs font-semibold text-[#00f0ff] transition hover:bg-[#00f0ff]/25 active:scale-95 cursor-pointer"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m9-4.5h4.5m0 0v4.5m0-4.5L15 9M3.75 20.25v-4.5m0 4.5h4.5m0 0L9 15m11.25 5.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
+        </svg>
+        <span>Expand Panel</span>
+      </button>
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- 4. EXPANDED THOUGHT PANEL INSPECTOR MODAL / DRAWER                     -->
+  <!-- ===================================================================== -->
+  <div id="inspector-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-[#050811]/75 backdrop-blur-md p-4">
+    <div class="holo-panel holo-panel-active relative w-full max-w-xl rounded-2xl p-5 sm:p-7 max-h-[85vh] overflow-y-auto custom-scroll">
+      <div class="flex items-start justify-between gap-4 border-b border-[#00f0ff]/20 pb-4">
+        <div>
+          <div class="flex items-center gap-2 font-mono text-xs uppercase tracking-widest" id="inspector-category-wrap">
+            <span id="inspector-dot" class="h-2.5 w-2.5 rounded-full bg-[#00f0ff]"></span>
+            <span id="inspector-category" class="text-[#00f0ff]">ARCHITECTURE</span>
+            <span class="text-slate-500">•</span>
+            <span id="inspector-id" class="text-slate-400">NODE-01</span>
+          </div>
+          <h2 id="inspector-title" class="mt-1.5 text-xl sm:text-2xl font-bold text-white">Spatial Memory Graph</h2>
+        </div>
+
+        <button
+          id="btn-close-inspector"
+          type="button"
+          class="rounded-xl border border-slate-700 bg-slate-900/70 p-2 text-slate-300 transition hover:border-[#00f0ff]/60 hover:text-white cursor-pointer"
+          aria-label="Close Inspector"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="mt-4 space-y-4 text-sm leading-relaxed text-slate-300">
+        <p id="inspector-summary" class="text-slate-200 font-normal"></p>
+
+        <div class="rounded-xl border border-[#7dd3fc]/15 bg-[#050811]/60 p-4">
+          <div class="font-mono text-[11px] uppercase tracking-wider text-[#7dd3fc] mb-2">Detailed Technical Brief</div>
+          <p id="inspector-details" class="text-slate-300 text-xs sm:text-sm"></p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="rounded-xl border border-slate-800 bg-slate-900/50 p-3.5">
+            <div class="font-mono text-[10px] uppercase tracking-wider text-slate-400">Connected Thought Nodes</div>
+            <div id="inspector-connections" class="mt-1.5 flex flex-wrap gap-1.5"></div>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-slate-900/50 p-3.5">
+            <div class="font-mono text-[10px] uppercase tracking-wider text-slate-400">Spatial Coordinates</div>
+            <div id="inspector-coords" class="mt-1.5 font-mono text-xs text-[#fbbf24]">X: 0.0, Y: 0.0, Z: 0.0</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-6 flex items-center justify-between gap-3 border-t border-slate-800 pt-4">
+        <button
+          id="btn-prev-node"
+          type="button"
+          class="rounded-xl border border-slate-700 bg-slate-900/60 px-4 py-2 font-mono text-xs text-slate-300 transition hover:border-[#00f0ff]/50 hover:text-white cursor-pointer"
+        >
+          ← Prev Node
+        </button>
+        <button
+          id="btn-next-node"
+          type="button"
+          class="rounded-xl border border-[#00f0ff]/50 bg-[#00f0ff]/10 px-4 py-2 font-mono text-xs font-semibold text-[#00f0ff] transition hover:bg-[#00f0ff]/20 cursor-pointer"
+        >
+          Next Node →
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 5. INTERACTION GUIDE MODAL                                            -->
+  <!-- ===================================================================== -->
+  <div id="guide-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-[#050811]/75 backdrop-blur-md p-4">
+    <div class="holo-panel holo-panel-active relative w-full max-w-lg rounded-2xl p-5 sm:p-6 max-h-[85vh] overflow-y-auto custom-scroll">
+      <div class="flex items-center justify-between border-b border-[#00f0ff]/20 pb-3.5">
+        <div class="flex items-center gap-2">
+          <span class="h-2.5 w-2.5 rounded-full bg-[#00f0ff]"></span>
+          <h2 class="font-mono text-sm sm:text-base font-bold tracking-wider text-white uppercase">Interaction Guide</h2>
+        </div>
+        <button
+          id="btn-close-guide"
+          type="button"
+          class="rounded-xl border border-slate-700 bg-slate-900/70 p-1.5 text-slate-300 transition hover:border-[#00f0ff]/60 hover:text-white cursor-pointer"
+          aria-label="Close Guide"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="mt-4 space-y-4 text-xs sm:text-sm text-slate-300">
+        <div>
+          <h3 class="font-mono text-xs font-semibold uppercase tracking-wider text-[#fbbf24] mb-1.5">1. Automatic Demonstration Mode</h3>
+          <p>Runs immediately without a webcam—orbiting the 3D cognitive graph, selecting panels, dragging nodes in space, and opening detail views automatically. Toggle it anytime from the bottom dock.</p>
+        </div>
+
+        <div>
+          <h3 class="font-mono text-xs font-semibold uppercase tracking-wider text-[#00f0ff] mb-1.5">2. Live Gesture Mode &amp; Pinch Simulator</h3>
+          <p>Attempts webcam hand-tracking initialization with graceful fallback to an interactive <strong>Hand Pinch Cursor</strong> when no webcam/WASM is active. Use <strong>Pinch</strong> on a panel to select &amp; drag it, or <strong>Pinch in empty space</strong> &amp; move to rotate the workspace.</p>
+        </div>
+
+        <div>
+          <h3 class="font-mono text-xs font-semibold uppercase tracking-wider text-[#7dd3fc] mb-1.5">3. Mouse &amp; Keyboard Controls</h3>
+          <ul class="space-y-1.5 font-mono text-xs text-slate-300">
+            <li><span class="text-[#00f0ff]">Click / Drag Panel:</span> Select and reposition thought node in 3D</li>
+            <li><span class="text-[#00f0ff]">Drag Empty Space:</span> Orbit / rotate the spatial workspace</li>
+            <li><span class="text-[#00f0ff]">Scroll Wheel:</span> Zoom camera in and out</li>
+            <li><span class="text-[#00f0ff]">Double-Click / Expand:</span> Inspect detailed node brief</li>
+            <li><span class="text-[#00f0ff]">R Key:</span> Reset camera view • <span class="text-[#00f0ff]">F Key:</span> Fullscreen</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="mt-5 flex justify-end border-t border-slate-800 pt-3.5">
+        <button
+          id="btn-got-it"
+          type="button"
+          class="rounded-xl border border-[#00f0ff]/60 bg-[#00f0ff]/15 px-5 py-2 font-mono text-xs font-semibold text-[#00f0ff] transition hover:bg-[#00f0ff]/25 cursor-pointer"
+        >
+          Got It
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 6. THREE.JS 3D HOLOGRAPHIC WORKSPACE & INTERACTION ENGINE             -->
+  <!-- ===================================================================== -->
+  <script type="module">
+    import * as THREE from 'three';
+
+    // -----------------------------------------------------------------------
+    // THOUGHT NODE DATASET (VYADA SYSTEMS — MINDSPACE 3D)
+    // -----------------------------------------------------------------------
+    const THOUGHT_NODES = [
+      {
+        id: 'NODE-01',
+        title: 'Spatial Cognitive Core',
+        category: 'ARCHITECTURE',
+        accent: '#00f0ff',
+        position: [0, 0.4, 0],
+        summary: 'Central holographic knowledge hub organizing projects, hypotheses, and system states in 3D space.',
+        details: 'Designed for low-latency spatial recall, MindSpace 3D arranges semantic clusters around a central focal plane. Related concepts maintain luminous synaptic links while allowing free spatial repositioning.',
+        connections: ['NODE-02', 'NODE-03', 'NODE-04', 'NODE-05']
+      },
+      {
+        id: 'NODE-02',
+        title: 'Hand-Pinch Kinematics',
+        category: 'GESTURE ENGINE',
+        accent: '#7dd3fc',
+        position: [-4.2, 1.5, 1.4],
+        summary: 'Thumb-index pinch detection translates natural hand gestures into selection, drag, and workspace rotation.',
+        details: 'Pinching over a floating holographic panel locks onto its 3D depth plane for smooth spatial translation. Pinching in open space engages inertial workspace orbit rotation with damped momentum.',
+        connections: ['NODE-01', 'NODE-03']
+      },
+      {
+        id: 'NODE-03',
+        title: 'Low-Spec Frame Budget',
+        category: 'PERFORMANCE',
+        accent: '#fbbf24',
+        position: [4.2, 1.2, 1.2],
+        summary: 'Caps device pixel ratio, reuses GPU geometries/materials, and keeps particle counts lean for smooth 60fps.',
+        details: 'Optimized for integrated laptop GPUs: instanced/shared geometries, canvas-rendered crisp holographic textures without heavy post-processing passes, and automatic frame-time monitoring.',
+        connections: ['NODE-01', 'NODE-04']
+      },
+      {
+        id: 'NODE-04',
+        title: 'Vyada Telemetry Stream',
+        category: 'SYSTEMS',
+        accent: '#00f0ff',
+        position: [2.8, -1.7, -2.4],
+        summary: 'Real-time operational diagnostics and milestone threads surfaced as inspectable holographic cards.',
+        details: 'Thought panels can be expanded on demand to inspect rich technical notes, cross-links, and spatial coordinates without cluttering the ambient 3D canvas.',
+        connections: ['NODE-01', 'NODE-05', 'NODE-03']
+      },
+      {
+        id: 'NODE-05',
+        title: 'Autonomous Demo Choreographer',
+        category: 'EXPERIENCE',
+        accent: '#7dd3fc',
+        position: [-3.1, -1.5, -2.2],
+        summary: 'Self-running showcase mode that orbits, selects, drags, and inspects nodes without requiring a camera.',
+        details: 'Ensures immediate visual storytelling on first load or during presentations. Any manual pointer, pinch, or keyboard action cleanly hands control to the user.',
+        connections: ['NODE-01', 'NODE-02', 'NODE-04']
+      }
+    ];
+
+    // -----------------------------------------------------------------------
+    // APPLICATION STATE
+    // -----------------------------------------------------------------------
+    const state = {
+      splashDismissed: false,
+      autoDemo: true,
+      gestureMode: false,
+      pinchSimulated: false,
+      isPinching: false,
+      selectedNodeId: 'NODE-01',
+      hoveredNodeId: null,
+      draggingNodeId: null,
+      rotatingWorkspace: false,
+      inspectorOpen: false,
+      guideOpen: false,
+      pointerNDC: new THREE.Vector2(0, 0),
+      prevPointerClient: { x: 0, y: 0 },
+      demoTime: 0,
+      demoPhase: 0,
+      demoDragOffset: new THREE.Vector3(),
+      cameraTargetPos: new THREE.Vector3(0, 0.6, 11.5),
+      cameraLookAt: new THREE.Vector3(0, 0, 0),
+      workspaceRotVelocity: { x: 0, y: 0 }
+    };
+
+    // -----------------------------------------------------------------------
+    // DOM REFERENCES
+    // -----------------------------------------------------------------------
+    const dom = {
+      container: document.getElementById('canvas-container'),
+      splashScreen: document.getElementById('splash-screen'),
+      splashStatus: document.getElementById('splash-status'),
+      btnEnterWorkspace: document.getElementById('btn-enter-workspace'),
+      fpsCounter: document.getElementById('fps-counter'),
+      activeNodeReadout: document.getElementById('active-node-readout'),
+      statusDot: document.getElementById('status-dot'),
+      statusText: document.getElementById('status-text'),
+      btnAutoDemo: document.getElementById('btn-auto-demo'),
+      btnGestureMode: document.getElementById('btn-gesture-mode'),
+      gestureBtnLabel: document.getElementById('gesture-btn-label'),
+      btnPinchSim: document.getElementById('btn-pinch-sim'),
+      pinchSimIndicator: document.getElementById('pinch-sim-indicator'),
+      pinchSimLabel: document.getElementById('pinch-sim-label'),
+      btnExpandPanel: document.getElementById('btn-expand-panel'),
+      btnResetView: document.getElementById('btn-reset-view'),
+      btnFullscreen: document.getElementById('btn-fullscreen'),
+      btnGuide: document.getElementById('btn-guide'),
+      guideModal: document.getElementById('guide-modal'),
+      btnCloseGuide: document.getElementById('btn-close-guide'),
+      btnGotIt: document.getElementById('btn-got-it'),
+      inspectorModal: document.getElementById('inspector-modal'),
+      btnCloseInspector: document.getElementById('btn-close-inspector'),
+      btnPrevNode: document.getElementById('btn-prev-node'),
+      btnNextNode: document.getElementById('btn-next-node'),
+      inspectorDot: document.getElementById('inspector-dot'),
+      inspectorCategory: document.getElementById('inspector-category'),
+      inspectorId: document.getElementById('inspector-id'),
+      inspectorTitle: document.getElementById('inspector-title'),
+      inspectorSummary: document.getElementById('inspector-summary'),
+      inspectorDetails: document.getElementById('inspector-details'),
+      inspectorConnections: document.getElementById('inspector-connections'),
+      inspectorCoords: document.getElementById('inspector-coords'),
+      handCursor: document.getElementById('hand-cursor'),
+      handRing: document.getElementById('hand-ring'),
+      handCore: document.getElementById('hand-core'),
+      handLabel: document.getElementById('hand-label')
+    };
+
+    // -----------------------------------------------------------------------
+    // THREE.JS SCENE SETUP (PERFORMANCE-CONSCIOUS)
+    // -----------------------------------------------------------------------
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#050811');
+    scene.fog = new THREE.FogExp2('#050811', 0.028);
+
+    const camera = new THREE.PerspectiveCamera(
+      50,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      100
+    );
+    camera.position.copy(state.cameraTargetPos);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+    // Cap pixel ratio to 1.5 for low-spec laptop performance
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    dom.container.appendChild(renderer.domElement);
+
+    // Subtle ambient & directional lighting
+    const ambientLight = new THREE.AmbientLight('#7dd3fc', 0.55);
+    scene.add(ambientLight);
+
+    const cyanLight = new THREE.PointLight('#00f0ff', 2.4, 24);
+    cyanLight.position.set(0, 4, 6);
+    scene.add(cyanLight);
+
+    const amberLight = new THREE.PointLight('#fbbf24', 1.5, 22);
+    amberLight.position.set(-5, -3, -4);
+    scene.add(amberLight);
+
+    // Root workspace group (rotates when orbiting workspace)
+    const workspaceGroup = new THREE.Group();
+    scene.add(workspaceGroup);
+
+    // Subtle spatial reference grid ring
+    const ringGeo = new THREE.RingGeometry(5.6, 5.65, 72);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: '#00f0ff',
+      transparent: true,
+      opacity: 0.14,
+      side: THREE.DoubleSide
+    });
+    const spatialRing = new THREE.Mesh(ringGeo, ringMat);
+    spatialRing.rotation.x = Math.PI / 2;
+    spatialRing.position.y = -2.6;
+    workspaceGroup.add(spatialRing);
+
+    // -----------------------------------------------------------------------
+    // SUBTLE ANIMATED 3D PARTICLES (SINGLE BUFFER GEOMETRY)
+    // -----------------------------------------------------------------------
+    const PARTICLE_COUNT = 380;
+    const particlePositions = new Float32Array(PARTICLE_COUNT * 3);
+    const particleColors = new Float32Array(PARTICLE_COUNT * 3);
+    const palette = [
+      new THREE.Color('#00f0ff'),
+      new THREE.Color('#7dd3fc'),
+      new THREE.Color('#fbbf24')
+    ];
+
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      const i3 = i * 3;
+      particlePositions[i3] = (Math.random() - 0.5) * 26;
+      particlePositions[i3 + 1] = (Math.random() - 0.5) * 16;
+      particlePositions[i3 + 2] = (Math.random() - 0.5) * 26;
+
+      const c = palette[i % palette.length];
+      particleColors[i3] = c.r;
+      particleColors[i3 + 1] = c.g;
+      particleColors[i3 + 2] = c.b;
+    }
+
+    const particleGeo = new THREE.BufferGeometry();
+    particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+    particleGeo.setAttribute('color', new THREE.BufferAttribute(particleColors, 3));
+
+    const particleMat = new THREE.PointsMaterial({
+      size: 0.08,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.65,
+      depthWrite: false
+    });
+
+    const particles = new THREE.Points(particleGeo, particleMat);
+    workspaceGroup.add(particles);
+
+    // -----------------------------------------------------------------------
+    // HOLOGRAPHIC THOUGHT PANELS & GLOWING CONNECTIONS
+    // -----------------------------------------------------------------------
+    const nodeMeshes = [];
+    const nodeMap = new Map();
+
+    /**
+     * Generates a crisp canvas texture for a holographic thought panel.
+     */
+    function createPanelTexture(node, isSelected, isHovered) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 320;
+      const ctx = canvas.getContext('2d');
+
+      const accent = node.accent;
+      const borderColor = isSelected ? '#00f0ff' : isHovered ? '#7dd3fc' : 'rgba(125, 211, 252, 0.35)';
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Transparent glass fill
+      ctx.fillStyle = isSelected
+        ? 'rgba(8, 22, 42, 0.84)'
+        : 'rgba(8, 14, 28, 0.68)';
+      roundRect(ctx, 12, 12, canvas.width - 24, canvas.height - 24, 22);
+      ctx.fill();
+
+      // Border stroke
+      ctx.lineWidth = isSelected ? 5 : 2.5;
+      ctx.strokeStyle = borderColor;
+      ctx.stroke();
+
+      // Top accent bar
+      ctx.fillStyle = accent;
+      roundRect(ctx, 32, 32, 84, 6, 3);
+      ctx.fill();
+
+      // Node ID & Category
+      ctx.font = '600 18px "JetBrains Mono", monospace';
+      ctx.fillStyle = accent;
+      ctx.fillText(`${node.id}  //  ${node.category}`, 32, 70);
+
+      // Title
+      ctx.font = '700 32px Inter, system-ui, sans-serif';
+      ctx.fillStyle = '#ffffff';
+      wrapText(ctx, node.title, 32, 118, canvas.width - 64, 38, 2);
+
+      // Summary
+      ctx.font = '400 20px Inter, system-ui, sans-serif';
+      ctx.fillStyle = '#cbd5e1';
+      wrapText(ctx, node.summary, 32, 198, canvas.width - 64, 28, 3);
+
+      // Footer prompt
+      ctx.font = '500 15px "JetBrains Mono", monospace';
+      ctx.fillStyle = isSelected ? '#00f0ff' : '#7dd3fc';
+      ctx.fillText(isSelected ? '● SELECTED — DOUBLE-CLICK OR EXPAND' : 'DRAG OR SELECT NODE', 32, canvas.height - 30);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function wrapText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
+      const words = text.split(' ');
+      let line = '';
+      let lineCount = 0;
+
+      for (let n = 0; n < words.length; n++) {
+        const testLine = line + words[n] + ' ';
+        const metrics = ctx.measureText(testLine);
+        if (metrics.width > maxWidth && n > 0) {
+          ctx.fillText(line.trim(), x, y);
+          line = words[n] + ' ';
+          y += lineHeight;
+          lineCount++;
+          if (lineCount >= maxLines) return;
+        } else {
+          line = testLine;
+        }
+      }
+      if (lineCount < maxLines && line.trim()) {
+        ctx.fillText(line.trim(), x, y);
+      }
+    }
+
+    // Shared geometry for holographic cards
+    const cardGeo = new THREE.PlaneGeometry(3.2, 2.0);
+    const coreAnchorGeo = new THREE.OctahedronGeometry(0.14, 1);
+
+    THOUGHT_NODES.forEach((node, idx) => {
+      const texture = createPanelTexture(node, node.id === state.selectedNodeId, false);
+      const material = new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        opacity: 0.94,
+        side: THREE.DoubleSide,
+        depthWrite: true
+      });
+
+      const panelMesh = new THREE.Mesh(cardGeo, material);
+      panelMesh.position.set(...node.position);
+      panelMesh.userData = { nodeId: node.id, phase: idx * 1.15 };
+
+      // Subtle anchor beacon below each panel
+      const anchorMat = new THREE.MeshBasicMaterial({
+        color: node.accent,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.65
+      });
+      const anchorMesh = new THREE.Mesh(coreAnchorGeo, anchorMat);
+      anchorMesh.position.set(0, -1.25, 0);
+      panelMesh.add(anchorMesh);
+
+      workspaceGroup.add(panelMesh);
+      nodeMeshes.push(panelMesh);
+      nodeMap.set(node.id, { data: node, mesh: panelMesh, anchor: anchorMesh, texture });
+    });
+
+    // Build glowing connection lines between related nodes
+    const connectionPairs = [];
+    const seenPairs = new Set();
+
+    THOUGHT_NODES.forEach((node) => {
+      node.connections.forEach((targetId) => {
+        const key = [node.id, targetId].sort().join('--');
+        if (!seenPairs.has(key) && nodeMap.has(targetId)) {
+          seenPairs.add(key);
+          const posA = nodeMap.get(node.id).mesh.position;
+          const posB = nodeMap.get(targetId).mesh.position;
+
+          const lineGeo = new THREE.BufferGeometry().setFromPoints([
+            posA.clone(),
+            posB.clone()
+          ]);
+          const lineMat = new THREE.LineBasicMaterial({
+            color: '#00f0ff',
+            transparent: true,
+            opacity: 0.35
+          });
+          const line = new THREE.Line(lineGeo, lineMat);
+          workspaceGroup.add(line);
+
+          connectionPairs.push({
+            a: node.id,
+            b: targetId,
+            line,
+            material: lineMat
+          });
+        }
+      });
+    });
+
+    function refreshAllPanelTextures() {
+      nodeMap.forEach((entry, id) => {
+        const isSelected = state.selectedNodeId === id;
+        const isHovered = state.hoveredNodeId === id;
+        const nextTex = createPanelTexture(entry.data, isSelected, isHovered);
+        if (entry.texture) entry.texture.dispose();
+        entry.texture = nextTex;
+        entry.mesh.material.map = nextTex;
+        entry.mesh.material.needsUpdate = true;
+      });
+      updateActiveNodeReadout();
+    }
+
+    function updateActiveNodeReadout() {
+      const active = nodeMap.get(state.selectedNodeId);
+      dom.activeNodeReadout.textContent = active
+        ? `NODE: ${active.data.id} (${active.data.title.toUpperCase()})`
+        : 'NODE: NONE';
+    }
+
+    // -----------------------------------------------------------------------
+    // RAYCASTING & DRAG PLANES
+    // -----------------------------------------------------------------------
+    const raycaster = new THREE.Raycaster();
+    const dragPlane = new THREE.Plane();
+    const dragIntersection = new THREE.Vector3();
+
+    function updatePointerNDC(clientX, clientY) {
+      state.pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+      state.pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+
+      if (state.gestureMode) {
+        dom.handCursor.style.left = `${clientX}px`;
+        dom.handCursor.style.top = `${clientY}px`;
+      }
+    }
+
+    function hitTestNodes() {
+      raycaster.setFromCamera(state.pointerNDC, camera);
+      const hits = raycaster.intersectObjects(nodeMeshes, false);
+      return hits.length > 0 ? hits[0].object.userData.nodeId : null;
+    }
+
+    function beginDragForNode(nodeId) {
+      const entry = nodeMap.get(nodeId);
+      if (!entry) return;
+      state.draggingNodeId = nodeId;
+      state.selectedNodeId = nodeId;
+      refreshAllPanelTextures();
+
+      // Create a plane facing the camera through the panel's world position
+      const worldPos = new THREE.Vector3();
+      entry.mesh.getWorldPosition(worldPos);
+      const camDir = new THREE.Vector3();
+      camera.getWorldDirection(camDir);
+      dragPlane.setFromNormalAndCoplanarPoint(camDir.negate(), worldPos);
+
+      updateStatus(
+        state.gestureMode ? 'PINCH DRAG — Moving panel in 3D space' : 'DRAGGING PANEL — Repositioning thought node',
+        '#00f0ff'
+      );
+    }
+
+    function dragNodeToPointer() {
+      if (!state.draggingNodeId) return;
+      const entry = nodeMap.get(state.draggingNodeId);
+      if (!entry) return;
+
+      raycaster.setFromCamera(state.pointerNDC, camera);
+      if (raycaster.ray.intersectPlane(dragPlane, dragIntersection)) {
+        // Convert world intersection into workspaceGroup local space
+        const localPt = workspaceGroup.worldToLocal(dragIntersection.clone());
+        localPt.x = THREE.MathUtils.clamp(localPt.x, -6.5, 6.5);
+        localPt.y = THREE.MathUtils.clamp(localPt.y, -3.5, 3.8);
+        localPt.z = THREE.MathUtils.clamp(localPt.z, -5.5, 4.5);
+        entry.mesh.position.lerp(localPt, 0.35);
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // POINTER, WHEEL, KEYBOARD & GESTURE EVENTS
+    // -----------------------------------------------------------------------
+    function setPinchState(pinching) {
+      if (state.isPinching === pinching) return;
+      state.isPinching = pinching;
+
+      if (state.gestureMode) {
+        dom.handRing.classList.toggle('scale-75', pinching);
+        dom.handRing.classList.toggle('border-[#fbbf24]', pinching);
+        dom.handCore.classList.toggle('bg-[#fbbf24]', pinching);
+        dom.handLabel.textContent = pinching ? 'PINCH LOCKED' : 'OPEN HAND';
+        dom.handLabel.classList.toggle('text-[#fbbf24]', pinching);
+        dom.handLabel.classList.toggle('border-[#fbbf24]/60', pinching);
+      }
+
+      if (pinching) {
+        const hitId = hitTestNodes();
+        if (hitId) {
+          beginDragForNode(hitId);
+        } else {
+          state.rotatingWorkspace = true;
+          updateStatus('PINCH IN EMPTY SPACE — Rotate workspace', '#7dd3fc');
+        }
+      } else {
+        state.draggingNodeId = null;
+        state.rotatingWorkspace = false;
+        if (state.gestureMode && !state.autoDemo) {
+          updateStatus('LIVE GESTURE READY — Pinch panel to move or pinch space to rotate', '#00f0ff');
+        }
+      }
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (!state.splashDismissed || state.inspectorOpen || state.guideOpen) return;
+
+      // User interaction pauses Auto Demo cleanly so manual control feels natural
+      if (state.autoDemo) {
+        toggleAutoDemo(false);
+      }
+
+      state.prevPointerClient = { x: e.clientX, y: e.clientY };
+      updatePointerNDC(e.clientX, e.clientY);
+
+      if (state.gestureMode && state.pinchSimulated) {
+        setPinchState(true);
+        return;
+      }
+
+      const hitId = hitTestNodes();
+      if (hitId) {
+        beginDragForNode(hitId);
+      } else {
+        state.rotatingWorkspace = true;
+        updateStatus('ORBITING WORKSPACE — Drag to rotate view', '#7dd3fc');
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!state.splashDismissed) return;
+      const dx = e.clientX - state.prevPointerClient.x;
+      const dy = e.clientY - state.prevPointerClient.y;
+      state.prevPointerClient = { x: e.clientX, y: e.clientY };
+
+      updatePointerNDC(e.clientX, e.clientY);
+
+      if (state.draggingNodeId) {
+        dragNodeToPointer();
+        return;
+      }
+
+      if (state.rotatingWorkspace) {
+        workspaceGroup.rotation.y += dx * 0.0065;
+        workspaceGroup.rotation.x = THREE.MathUtils.clamp(
+          workspaceGroup.rotation.x + dy * 0.005,
+          -0.65,
+          0.65
+        );
+        state.workspaceRotVelocity = { x: dy * 0.001, y: dx * 0.0012 };
+        return;
+      }
+
+      // Hover highlight check
+      const hovered = hitTestNodes();
+      if (hovered !== state.hoveredNodeId) {
+        state.hoveredNodeId = hovered;
+        renderer.domElement.style.cursor = hovered ? 'grab' : 'default';
+        refreshAllPanelTextures();
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (state.gestureMode && state.pinchSimulated) {
+        setPinchState(false);
+      }
+      state.draggingNodeId = null;
+      state.rotatingWorkspace = false;
+    });
+
+    renderer.domElement.addEventListener('dblclick', (e) => {
+      if (!state.splashDismissed) return;
+      updatePointerNDC(e.clientX, e.clientY);
+      const hitId = hitTestNodes();
+      if (hitId) {
+        state.selectedNodeId = hitId;
+        refreshAllPanelTextures();
+        openInspector(hitId);
+      }
+    });
+
+    renderer.domElement.addEventListener(
+      'wheel',
+      (e) => {
+        if (!state.splashDismissed || state.inspectorOpen || state.guideOpen) return;
+        e.preventDefault();
+        state.cameraTargetPos.z = THREE.MathUtils.clamp(
+          state.cameraTargetPos.z + e.deltaY * 0.008,
+          6.0,
+          19.0
+        );
+      },
+      { passive: false }
+    );
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeInspector();
+        closeGuide();
+        return;
+      }
+      if (!state.splashDismissed) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          dismissSplash();
+        }
+        return;
+      }
+      if (state.inspectorOpen || state.guideOpen) return;
+
+      const key = e.key.toLowerCase();
+      if (key === 'r') {
+        resetCameraView();
+      } else if (key === 'f') {
+        toggleFullscreen();
+      } else if (key === 'enter') {
+        openInspector(state.selectedNodeId);
+      } else if (key === '?') {
+        openGuide();
+      }
+    });
+
+    // -----------------------------------------------------------------------
+    // UI CONTROLS & MODALS
+    // -----------------------------------------------------------------------
+    function updateStatus(text, colorHex = '#00f0ff') {
+      dom.statusText.textContent = text;
+      dom.statusDot.style.backgroundColor = colorHex;
+    }
+
+    function dismissSplash() {
+      if (state.splashDismissed) return;
+      state.splashDismissed = true;
+      dom.splashScreen.classList.add('splash-exit');
+      setTimeout(() => {
+        dom.splashScreen.style.display = 'none';
+      }, 900);
+    }
+
+    dom.btnEnterWorkspace.addEventListener('click', dismissSplash);
+
+    // Auto-advance splash screen gently after 2.6s so users can watch or skip
+    setTimeout(() => {
+      if (!state.splashDismissed) {
+        dom.splashStatus.textContent = 'SPATIAL MATRIX READY — ENTERING WORKSPACE...';
+      }
+    }, 1200);
+
+    setTimeout(() => {
+      if (!state.splashDismissed) {
+        dismissSplash();
+      }
+    }, 3200);
+
+    function toggleAutoDemo(forceValue) {
+      state.autoDemo = typeof forceValue === 'boolean' ? forceValue : !state.autoDemo;
+      if (state.autoDemo) {
+        dom.btnAutoDemo.className =
+          'inline-flex items-center gap-2 rounded-xl border border-[#fbbf24]/70 bg-[#fbbf24]/20 px-3.5 py-2 font-mono text-xs font-semibold text-[#fbbf24] transition hover:bg-[#fbbf24]/30 active:scale-95 cursor-pointer';
+        dom.btnAutoDemo.innerHTML = '<span class="h-2 w-2 rounded-full bg-[#fbbf24]"></span><span>Auto Demo: ON</span>';
+        updateStatus('AUTO DEMO ACTIVE — Orbiting, selecting, moving & inspecting nodes', '#fbbf24');
+      } else {
+        dom.btnAutoDemo.className =
+          'inline-flex items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-900/60 px-3.5 py-2 font-mono text-xs font-medium text-slate-300 transition hover:border-[#fbbf24]/50 hover:text-[#fbbf24] active:scale-95 cursor-pointer';
+        dom.btnAutoDemo.innerHTML = '<span class="h-2 w-2 rounded-full bg-slate-500"></span><span>Auto Demo: OFF</span>';
+        updateStatus('MANUAL CONTROL — Drag panels, drag space to orbit, or toggle gestures', '#00f0ff');
+      }
+    }
+
+    dom.btnAutoDemo.addEventListener('click', () => toggleAutoDemo());
+
+    // Live Gesture Mode (attempts webcam if available, falls back cleanly to simulated hand cursor)
+    async function toggleGestureMode() {
+      state.gestureMode = !state.gestureMode;
+
+      if (state.gestureMode) {
+        if (state.autoDemo) toggleAutoDemo(false);
+        dom.gestureBtnLabel.textContent = 'Live Gesture: ON';
+        dom.btnGestureMode.className =
+          'inline-flex items-center gap-2 rounded-xl border border-[#00f0ff]/75 bg-[#00f0ff]/20 px-3.5 py-2 font-mono text-xs font-semibold text-[#00f0ff] transition hover:bg-[#00f0ff]/30 active:scale-95 cursor-pointer';
+        dom.btnPinchSim.classList.remove('hidden');
+        dom.handCursor.classList.remove('hidden');
+
+        // Probe webcam gently without blocking or throwing unhandled errors
+        let camAvailable = false;
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+            // Stop test tracks immediately so camera light doesn't stay stuck in fallback demo
+            stream.getTracks().forEach((t) => t.stop());
+            camAvailable = true;
+          } catch (_) {
+            camAvailable = false;
+          }
+        }
+
+        if (camAvailable) {
+          updateStatus('LIVE GESTURE ACTIVE — Camera detected; move cursor or toggle Pinch Simulator', '#00f0ff');
+        } else {
+          updateStatus('NO WEBCAM / OFFLINE WASM — Hand Cursor & Pinch Simulator engaged', '#7dd3fc');
+        }
+      } else {
+        dom.gestureBtnLabel.textContent = 'Live Gesture: OFF';
+        dom.btnGestureMode.className =
+          'inline-flex items-center gap-2 rounded-xl border border-slate-700/80 bg-slate-900/60 px-3.5 py-2 font-mono text-xs font-medium text-slate-300 transition hover:border-[#00f0ff]/50 hover:text-[#00f0ff] active:scale-95 cursor-pointer';
+        dom.btnPinchSim.classList.add('hidden');
+        dom.handCursor.classList.add('hidden');
+        state.pinchSimulated = false;
+        setPinchState(false);
+        updateStatus('GESTURE MODE OFF — Standard pointer & keyboard controls active', '#7dd3fc');
+      }
+    }
+
+    dom.btnGestureMode.addEventListener('click', toggleGestureMode);
+
+    dom.btnPinchSim.addEventListener('click', () => {
+      state.pinchSimulated = !state.pinchSimulated;
+      if (state.pinchSimulated) {
+        dom.pinchSimIndicator.className = 'h-2 w-2 rounded-full bg-[#fbbf24]';
+        dom.pinchSimLabel.textContent = 'Pinch Gesture: ARMED';
+        updateStatus('PINCH SIMULATOR ARMED — Hold pointer down & drag panel or empty space', '#fbbf24');
+      } else {
+        dom.pinchSimIndicator.className = 'h-2 w-2 rounded-full bg-slate-400';
+        dom.pinchSimLabel.textContent = 'Pinch Gesture: RELEASED';
+        setPinchState(false);
+        updateStatus('PINCH SIMULATOR RELEASED — Hover over nodes to target', '#00f0ff');
+      }
+    });
+
+    function resetCameraView() {
+      state.cameraTargetPos.set(0, 0.6, 11.5);
+      workspaceGroup.rotation.set(0, 0, 0);
+      state.workspaceRotVelocity = { x: 0, y: 0 };
+      updateStatus('CAMERA & WORKSPACE RESET', '#00f0ff');
+    }
+
+    dom.btnResetView.addEventListener('click', resetCameraView);
+
+    function toggleFullscreen() {
+      try {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.();
+        } else {
+          document.exitFullscreen?.();
+        }
+      } catch (_) {
+        updateStatus('Fullscreen toggle not permitted in embedded frame', '#fbbf24');
+      }
+    }
+
+    dom.btnFullscreen.addEventListener('click', toggleFullscreen);
+
+    // Inspector Modal Logic
+    function openInspector(nodeId) {
+      const entry = nodeMap.get(nodeId) || nodeMap.get(state.selectedNodeId);
+      if (!entry) return;
+      const node = entry.data;
+      const pos = entry.mesh.position;
+
+      dom.inspectorDot.style.backgroundColor = node.accent;
+      dom.inspectorCategory.textContent = node.category;
+      dom.inspectorCategory.style.color = node.accent;
+      dom.inspectorId.textContent = node.id;
+      dom.inspectorTitle.textContent = node.title;
+      dom.inspectorSummary.textContent = node.summary;
+      dom.inspectorDetails.textContent = node.details;
+      dom.inspectorCoords.textContent = `X: ${pos.x.toFixed(2)}, Y: ${pos.y.toFixed(2)}, Z: ${pos.z.toFixed(2)}`;
+
+      dom.inspectorConnections.innerHTML = '';
+      node.connections.forEach((connId) => {
+        const badge = document.createElement('button');
+        badge.type = 'button';
+        badge.className =
+          'rounded-lg border border-[#00f0ff]/35 bg-[#00f0ff]/10 px-2.5 py-1 font-mono text-[11px] text-[#00f0ff] transition hover:bg-[#00f0ff]/20 cursor-pointer';
+        badge.textContent = connId;
+        badge.addEventListener('click', () => {
+          state.selectedNodeId = connId;
+          refreshAllPanelTextures();
+          openInspector(connId);
+        });
+        dom.inspectorConnections.appendChild(badge);
+      });
+
+      state.inspectorOpen = true;
+      dom.inspectorModal.classList.remove('hidden');
+      dom.inspectorModal.classList.add('flex');
+    }
+
+    function closeInspector() {
+      state.inspectorOpen = false;
+      dom.inspectorModal.classList.add('hidden');
+      dom.inspectorModal.classList.remove('flex');
+    }
+
+    dom.btnExpandPanel.addEventListener('click', () => openInspector(state.selectedNodeId));
+    dom.btnCloseInspector.addEventListener('click', closeInspector);
+    dom.inspectorModal.addEventListener('click', (e) => {
+      if (e.target === dom.inspectorModal) closeInspector();
+    });
+
+    dom.btnPrevNode.addEventListener('click', () => {
+      const idx = THOUGHT_NODES.findIndex((n) => n.id === state.selectedNodeId);
+      const prevIdx = (idx - 1 + THOUGHT_NODES.length) % THOUGHT_NODES.length;
+      state.selectedNodeId = THOUGHT_NODES[prevIdx].id;
+      refreshAllPanelTextures();
+      openInspector(state.selectedNodeId);
+    });
+
+    dom.btnNextNode.addEventListener('click', () => {
+      const idx = THOUGHT_NODES.findIndex((n) => n.id === state.selectedNodeId);
+      const nextIdx = (idx + 1) % THOUGHT_NODES.length;
+      state.selectedNodeId = THOUGHT_NODES[nextIdx].id;
+      refreshAllPanelTextures();
+      openInspector(state.selectedNodeId);
+    });
+
+    // Interaction Guide Modal Logic
+    function openGuide() {
+      state.guideOpen = true;
+      dom.guideModal.classList.remove('hidden');
+      dom.guideModal.classList.add('flex');
+    }
+
+    function closeGuide() {
+      state.guideOpen = false;
+      dom.guideModal.classList.add('hidden');
+      dom.guideModal.classList.remove('flex');
+    }
+
+    dom.btnGuide.addEventListener('click', openGuide);
+    dom.btnCloseGuide.addEventListener('click', closeGuide);
+    dom.btnGotIt.addEventListener('click', closeGuide);
+    dom.guideModal.addEventListener('click', (e) => {
+      if (e.target === dom.guideModal) closeGuide();
+    });
+
+    // -----------------------------------------------------------------------
+    // RESPONSIVE RESIZE HANDLER
+    // -----------------------------------------------------------------------
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // -----------------------------------------------------------------------
+    // AUTOMATIC DEMONSTRATION CHOREOGRAPHY
+    // -----------------------------------------------------------------------
+    function updateAutoDemo(dt) {
+      if (!state.autoDemo || !state.splashDismissed || state.inspectorOpen || state.guideOpen) return;
+
+      state.demoTime += dt;
+      // Smooth workspace orbit rotation
+      workspaceGroup.rotation.y += dt * 0.24;
+      workspaceGroup.rotation.x = Math.sin(state.demoTime * 0.35) * 0.14;
+
+      // Cycle highlighted/selected node every ~3.2 seconds & gently oscillate its position
+      const cycleIndex = Math.floor(state.demoTime / 3.2) % THOUGHT_NODES.length;
+      const targetNode = THOUGHT_NODES[cycleIndex];
+
+      if (state.selectedNodeId !== targetNode.id) {
+        state.selectedNodeId = targetNode.id;
+        refreshAllPanelTextures();
+      }
+
+      const entry = nodeMap.get(targetNode.id);
+      if (entry) {
+        const base = targetNode.position;
+        const t = state.demoTime * 1.6;
+        entry.mesh.position.x = base[0] + Math.cos(t) * 0.45;
+        entry.mesh.position.y = base[1] + Math.sin(t * 1.3) * 0.32;
+      }
+
+      // Periodically open & auto-close inspector briefly during demo showcase
+      const cycleLocal = state.demoTime % 12.8;
+      if (cycleLocal > 9.6 && cycleLocal < 12.2 && !state.inspectorOpen) {
+        openInspector(state.selectedNodeId);
+      } else if ((cycleLocal >= 12.2 || cycleLocal <= 9.6) && state.inspectorOpen && state.autoDemo) {
+        closeInspector();
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // MAIN 60FPS ANIMATION LOOP
+    // -----------------------------------------------------------------------
+    const clock = new THREE.Clock();
+    let frameCount = 0;
+    let fpsAccumTime = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      // FPS readout update every 0.5s
+      frameCount++;
+      fpsAccumTime += dt;
+      if (fpsAccumTime >= 0.5) {
+        const fps = Math.round(frameCount / fpsAccumTime);
+        dom.fpsCounter.textContent = `${fps} FPS`;
+        frameCount = 0;
+        fpsAccumTime = 0;
+      }
+
+      // Run Automatic Demonstration if active
+      updateAutoDemo(dt);
+
+      // Gentle inertia damping after manual workspace rotation
+      if (!state.rotatingWorkspace && !state.autoDemo) {
+        workspaceGroup.rotation.y += state.workspaceRotVelocity.y;
+        workspaceGroup.rotation.x = THREE.MathUtils.clamp(
+          workspaceGroup.rotation.x + state.workspaceRotVelocity.x,
+          -0.65,
+          0.65
+        );
+        state.workspaceRotVelocity.x *= 0.9;
+        state.workspaceRotVelocity.y *= 0.9;
+      }
+
+      // Smoothly interpolate camera position
+      camera.position.lerp(state.cameraTargetPos, 0.08);
+      camera.lookAt(state.cameraLookAt);
+
+      // Animate subtle 3D particle drift
+      particles.rotation.y = elapsed * 0.025;
+
+      // Float panels, face camera gently, and pulse selected scale
+      nodeMeshes.forEach((mesh) => {
+        const nodeId = mesh.userData.nodeId;
+        const phase = mesh.userData.phase;
+        const isSelected = nodeId === state.selectedNodeId;
+        const isHovered = nodeId === state.hoveredNodeId;
+
+        mesh.position.y += Math.sin(elapsed * 1.5 + phase) * 0.0018;
+
+        // Billboarding toward camera while preserving workspace transform
+        mesh.lookAt(camera.position);
+
+        const targetScale = isSelected ? 1.1 : isHovered ? 1.05 : 1.0;
+        mesh.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.12);
+      });
+
+      // Update glowing connection line vertices & highlight active node links
+      connectionPairs.forEach((pair) => {
+        const meshA = nodeMap.get(pair.a).mesh;
+        const meshB = nodeMap.get(pair.b).mesh;
+        const posAttr = pair.line.geometry.getAttribute('position');
+        posAttr.setXYZ(0, meshA.position.x, meshA.position.y, meshA.position.z);
+        posAttr.setXYZ(1, meshB.position.x, meshB.position.y, meshB.position.z);
+        posAttr.needsUpdate = true;
+
+        const involvesSelected =
+          pair.a === state.selectedNodeId || pair.b === state.selectedNodeId;
+        pair.material.color.set(involvesSelected ? '#fbbf24' : '#00f0ff');
+        pair.material.opacity = involvesSelected ? 0.78 : 0.28;
+      });
+
+      renderer.render(scene, camera);
+    }
+
+    // Start animation loop cleanly
+    window.addEventListener('load', () => {
+      updateActiveNodeReadout();
+      animate();
+    });
+  </script>
+</body>
+</html>
